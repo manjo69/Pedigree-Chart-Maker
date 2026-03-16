@@ -1,6 +1,10 @@
 # Pedigree-Chart-Maker
 A simple pedigree chart maker for clinical use.
 
+Try at: https://manojkhadkaa.github.io/Pedigree-Chart-Maker/pedigree.html
+
+No installation required, complete html based. Just open and draw, can save files as png. 
+
 Instructions
 
 1. Placement
