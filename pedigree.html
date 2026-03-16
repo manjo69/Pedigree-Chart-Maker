@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Precision Pedigree Studio - Clinical Edition</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --primary: #818cf8;
+            --accent: #f43f5e;
+            --info: #38bdf8;
+        }
+
+        body {
+            font-family: 'Inter', system-ui, sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        .container {
+            background: var(--card);
+            padding: 20px;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            width: 95%;
+            max-width: 1100px;
+        }
+
+        /* INSTRUCTIONS ACCORDION */
+        details {
+            background: rgba(15, 23, 42, 0.5);
+            border: 1px solid var(--info);
+            border-radius: 8px;
+            padding: 10px;
+            margin-bottom: 20px;
+            cursor: pointer;
+        }
+        summary { font-weight: bold; color: var(--info); font-size: 0.95rem; }
+        .inst-content { 
+            display: grid; 
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); 
+            gap: 15px; 
+            padding-top: 10px;
+            font-size: 0.85rem;
+            color: #cbd5e1;
+            cursor: default;
+        }
+
+        canvas {
+            background: white;
+            border-radius: 8px;
+            display: block;
+            margin: 15px auto;
+            border: 2px solid var(--primary);
+            cursor: crosshair;
+        }
+
+        .toolbar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            justify-content: center;
+            background: rgba(0,0,0,0.2);
+            padding: 15px;
+            border-radius: 12px;
+        }
+
+        .btn {
+            background: #334155;
+            color: white;
+            border: none;
+            padding: 10px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 600;
+            transition: all 0.2s;
+        }
+
+        .btn.active { background: var(--primary); box-shadow: 0 0 10px rgba(129, 140, 248, 0.4); }
+        .btn-status { border: 1px solid #4ade80; color: #4ade80; }
+        .btn-status.active { background: #4ade80; color: #0f172a; }
+
+        .group-label { 
+            width: 100%; 
+            text-align: center; 
+            font-size: 0.7rem; 
+            color: var(--primary); 
+            text-transform: uppercase; 
+            font-weight: 800;
+            margin-bottom: 5px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h2 style="text-align:center; margin:0 0 15px 0;">Precision Pedigree Studio</h2>
+
+    <details>
+        <summary>View Clinical Charting Instructions</summary>
+        <div class="inst-content">
+            <div>
+                <strong>1. Placement</strong><br>
+                Select Male, Female, or Unknown and click the grid. Elements automatically center on intersections.
+            </div>
+            <div>
+                <strong>2. Connecting</strong><br>
+                Select "Connect". Click the first intersection, then move to the target and click again. Lines snap to straight axes.
+            </div>
+            <div>
+                <strong>3. Indicators</strong><br>
+                Select a marker (e.g., Deceased) then click a shape on the grid to toggle that status.
+            </div>
+            <div>
+                <strong>4. Layering</strong><br>
+                Lines are drawn behind shapes. Shapes have a solid fill to keep the diagram clean and professional.
+            </div>
+        </div>
+    </details>
+    
+    <div class="toolbar">
+        <div class="group-label">Tools & Shapes</div>
+        <button class="btn active" id="btn-male" onclick="setMode('male')">Male □</button>
+        <button class="btn" id="btn-female" onclick="setMode('female')">Female ○</button>
+        <button class="btn" id="btn-unknown" onclick="setMode('unknown')">Unknown ◊</button>
+        <button class="btn" id="btn-line" onclick="setMode('line')">Connect —</button>
+        
+        <div class="group-label" style="margin-top:10px;">Clinical Indicators</div>
+        <button class="btn btn-status" id="btn-affected" onclick="setMode('affected')">Affected</button>
+        <button class="btn btn-status" id="btn-carrier" onclick="setMode('carrier')">Carrier</button>
+        <button class="btn btn-status" id="btn-deceased" onclick="setMode('deceased')">Deceased</button>
+        <button class="btn btn-status" id="btn-proband" onclick="setMode('proband')">Proband</button>
+        
+        <div style="width:100%; display:flex; gap:10px; margin-top:10px;">
+            <button class="btn" style="background:#64748b" onclick="undo()">Undo</button>
+            <button class="btn" style="background:var(--accent)" onclick="clearCanvas()">Reset</button>
+            <button class="btn" style="background:#10b981; margin-left:auto;" onclick="downloadImage()">Download PNG</button>
+        </div>
+    </div>
+
+    <canvas id="pedCanvas" width="1000" height="500"></canvas>
+</div>
+
+<script>
+    const canvas = document.getElementById('pedCanvas');
+    const ctx = canvas.getContext('2d');
+    const GRID_SIZE = 25;
+    
+    let mode = 'male';
+    let elements = [];
+    let isDrawing = false;
+    let startPoint = null;
+
+    function setMode(m) {
+        mode = m;
+        document.querySelectorAll('.btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(`btn-${m}`)?.classList.add('active');
+        isDrawing = false;
+    }
+
+    function getSnappedCoords(rawX, rawY) {
+        return {
+            x: Math.round(rawX / GRID_SIZE) * GRID_SIZE,
+            y: Math.round(rawY / GRID_SIZE) * GRID_SIZE
+        };
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const pos = getSnappedCoords(e.clientX - rect.left, e.clientY - rect.top);
+        const statusTools = ['affected', 'carrier', 'deceased', 'proband'];
+        
+        if (mode === 'line') {
+            if (!isDrawing) { startPoint = pos; isDrawing = true; }
+            else {
+                let endX = pos.x, endY = pos.y;
+                if (Math.abs(pos.x - startPoint.x) > Math.abs(pos.y - startPoint.y)) endY = startPoint.y;
+                else endX = startPoint.x;
+                elements.push({ type: 'line', x1: startPoint.x, y1: startPoint.y, x2: endX, y2: endY });
+                isDrawing = false; draw();
+            }
+        } else if (statusTools.includes(mode)) {
+            elements.forEach(el => {
+                if (el.type !== 'line' && el.x === pos.x && el.y === pos.y) { el[mode] = !el[mode]; }
+            });
+            draw();
+        } else {
+            if (!elements.find(el => el.type !== 'line' && el.x === pos.x && el.y === pos.y)) {
+                elements.push({ type: mode, x: pos.x, y: pos.y, affected: false, deceased: false, carrier: false, proband: false });
+            }
+            draw();
+        }
+    });
+
+    function undo() { elements.pop(); draw(); }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // Grid
+        ctx.strokeStyle = '#f1f5f9';
+        ctx.lineWidth = 1;
+        for(let i=0; i<=canvas.width; i+=GRID_SIZE) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,canvas.height); ctx.stroke(); }
+        for(let i=0; i<=canvas.height; i+=GRID_SIZE) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(canvas.width,i); ctx.stroke(); }
+
+        // Draw Lines First (Behind)
+        ctx.lineWidth = 2; ctx.strokeStyle = '#0f172a';
+        elements.filter(el => el.type === 'line').forEach(l => {
+            ctx.beginPath(); ctx.moveTo(l.x1, l.y1); ctx.lineTo(l.x2, l.y2); ctx.stroke();
+        });
+
+        // Draw Shapes
+        elements.filter(el => el.type !== 'line').forEach(el => {
+            ctx.strokeStyle = '#0f172a';
+            ctx.fillStyle = el.affected ? '#f43f5e' : 'white';
+            ctx.beginPath();
+
+            if (el.type === 'male') ctx.rect(el.x - 14, el.y - 14, 28, 28);
+            else if (el.type === 'female') ctx.arc(el.x, el.y, 16, 0, Math.PI * 2);
+            else if (el.type === 'unknown') {
+                ctx.moveTo(el.x, el.y-18); ctx.lineTo(el.x+18, el.y);
+                ctx.lineTo(el.x, el.y+18); ctx.lineTo(el.x-18, el.y); ctx.closePath();
+            }
+            ctx.fill(); ctx.stroke();
+
+            // Overlays
+            if (el.carrier && !el.affected) {
+                ctx.beginPath(); ctx.fillStyle = '#0f172a'; ctx.arc(el.x, el.y, 4, 0, Math.PI * 2); ctx.fill();
+            }
+            if (el.deceased) {
+                ctx.beginPath(); ctx.moveTo(el.x-20, el.y+20); ctx.lineTo(el.x+20, el.y-20); ctx.stroke();
+            }
+            if (el.proband) {
+                ctx.beginPath(); ctx.moveTo(el.x-25, el.y+30); ctx.lineTo(el.x-12, el.y+16); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(el.x-18, el.y+16); ctx.lineTo(el.x-12, el.y+16); ctx.lineTo(el.x-12, el.y+22); ctx.stroke();
+            }
+        });
+    }
+
+    function downloadImage() {
+        const link = document.createElement('a');
+        link.download = 'pedigree-chart.png';
+        link.href = canvas.toDataURL();
+        link.click();
+    }
+
+    function clearCanvas() { elements = []; draw(); }
+    draw();
+</script>
+
+</body>
+</html>
